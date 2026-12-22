@@ -42,23 +42,29 @@
 
    <section class="card" id="mly">
     <h2><span class="n">4</span> Afinar con fotos <i class="exp">opcional</i></h2>
-    <div class="mini">El modelo automático usa solo OpenStreetMap. Para parecerse a la realidad: reúne fotos, descarga el paquete, dáselo a la IA que prefieras junto con el prompt, y carga aquí el <code>ajustes.json</code> que te devuelva.</div>
+    <div class="mini">El modelo automático usa solo OpenStreetMap. <b>Agregar fotos por sí solo no cambia nada</b>: las fotos son material para una IA, y es la IA la que decide qué corregir.</div>
+    <ol class="flow"><li><b>A y B</b> reúnen fotos</li><li><b>C</b> las empaqueta con instrucciones</li><li>Se lo das a una IA con visión (Claude, ChatGPT, Gemini…) y te devuelve un <code>ajustes.json</code></li><li><b>D</b> lo carga y <b>ahí sí</b> cambia el modelo</li></ol>
+    <button id="bHelp" type="button" style="width:100%">¿Cómo se usa? Tutorial paso a paso</button>
     <details open><summary>A · Fotos de calle (Mapillary)</summary>
+     <div class="mini">Busca fotos públicas de calle (de otros usuarios) dentro de tu zona y las agrega al paquete de la opción C. No modifica el modelo.</div>
      <button id="mlyGo" style="width:100%">Buscar fotos en Mapillary</button>
      <div class="mini">Requiere el token gratuito de Mapillary (⚙ Configuración).</div>
     </details>
     <details open><summary>B · Mis capturas y fotos</summary>
+     <div class="mini">Para fotos que tú elijas: capturas de Street View, fotos propias, etc. Se agregan al paquete de la opción C. No modifica el modelo.</div>
      <div id="capDrop" class="drop">Arrastra aquí capturas (Street View u otras), pega con Ctrl+V o <label class="btn">elige archivos<input type="file" id="capIn" accept="image/*" multiple hidden></label> <span id="capN" class="mini"></span></div>
-     <div class="mini">Escribe en cada una qué es y dónde (calle, número, hacia dónde mira). Son solo referencia personal y no se suben a ningún servidor.</div>
+     <div class="mini"><b>Cómo capturar bien:</b> una foto de frente por fachada, que se vea el edificio entero (techo y base). Escribe en cada una la calle, el número y hacia dónde mira; sin ese texto la IA no sabe a qué edificio corresponde. Son solo referencia personal: se quedan en tu navegador y solo salen si tú descargas el paquete.</div>
      <div id="capList"></div>
     </details>
     <details open><summary>C · Paquete para tu IA</summary>
+     <div class="mini">Junta en un .zip los mapas, los datos de edificios, tus fotos y un prompt listo. <b>No procesa nada</b>: es lo que le entregas a la IA.</div>
      <div class="row"><button class="primary" id="pkgGo" style="margin-top:6px">Descargar paquete (.zip)</button><button id="pmCopy" style="margin-top:6px" title="Copia el prompt para pegarlo en tu IA">Copiar prompt</button></div>
      <progress id="prog2" max="1" value="0" style="display:none"></progress>
      <div id="mlyStat"></div>
      <div class="mini">El prompt sirve para cualquier IA con visión (Claude, ChatGPT, Gemini…). Adjunta el .zip si tu IA acepta archivos; si no, sube las fotos y mapas de la carpeta.</div>
     </details>
     <details open><summary>D · Cargar ajustes de la IA</summary>
+     <div class="mini">Aquí se aplica el resultado: carga el <code>ajustes.json</code> que te dio la IA y el modelo se regenera con alturas, colores, techos, tiendas y árboles corregidos. <b>Guardar</b> descarga tus ajustes actuales; <b>Borrar</b> vuelve al modelo automático.</div>
      <div class="row"><button id="ajLoad">Cargar ajustes.json</button><button id="ajSave">Guardar</button><button id="ajClear">Borrar</button><input type="file" id="ajLoadF" accept=".json,application/json" hidden></div>
     </details>
    </section>
@@ -74,6 +80,30 @@
   <div id="hint"></div>
  </main>
 </div>
+
+<dialog id="help">
+ <form method="dialog" class="cfgbox">
+  <div class="cfgh"><h2>Cómo se usa</h2><button class="ico" value="x" aria-label="Cerrar">✕</button></div>
+  <h3>Lo básico (sin fotos)</h3>
+  <ol class="how"><li>Busca un lugar o mueve el mapa, y elige la zona: <b>Cuadrado</b> (clic en el centro), <b>Rectángulo</b> (dos esquinas), <b>Polígono</b> (clic en cada vértice y cierra) o <b>Vista actual</b>.</li>
+  <li>Pulsa <b>Generar modelo 3D</b>. Tarda unos segundos: baja los datos de OpenStreetMap y arma el modelo.</li>
+  <li>Míralo en la pestaña <b>Modelo 3D</b> (☀ cambia la hora del día) y descárgalo en .zip, .dae, .glb u .obj para SketchUp, Lumion, Blender, etc.</li></ol>
+  <h3>Afinar con fotos (opcional)</h3>
+  <p>OpenStreetMap no siempre sabe la altura, el color ni el tipo de techo de cada edificio, y la app los estima. Con fotos puedes corregirlo, pero <b>las fotos no se aplican solas</b>: las analiza una IA y tú cargas su resultado.</p>
+  <ol class="how"><li><b>Reúne fotos</b> (A y/o B). En <b>A</b> se buscan solas, con el token de Mapillary de ⚙. En <b>B</b> subes las tuyas, por ejemplo capturas de Street View. Si quieres arreglar un edificio concreto, una foto de frente a su fachada completa basta.</li>
+  <li>En B, <b>escribe a qué corresponde cada foto</b>: calle, número y hacia dónde mira. Esto es lo que más se olvida y es lo que permite a la IA relacionarla con un edificio del mapa.</li>
+  <li><b>C: Descargar paquete</b> y, en tu IA con visión, adjunta el .zip y pega el prompt (botón <b>Copiar prompt</b>). Si tu IA no acepta .zip, súbele las fotos y los mapas de la carpeta.</li>
+  <li>La IA te devuelve un archivo <b>ajustes.json</b>. Guárdalo.</li>
+  <li><b>D: Cargar ajustes.json</b>. El modelo se regenera con los cambios y la app indica cuántos edificios ajustó. Si dice 0, el archivo no traía ids que coincidan con la zona actual.</li></ol>
+  <h3>Qué puede cambiar la IA</h3>
+  <p>Altura o número de pisos, color de fachada y de techo, tipo de techo (plano, a dos aguas, cuatro aguas, cúpula…), si es local comercial, ventanas y zócalo, y especie, altura y color de los árboles. Para lo que falte en el mapa puede sumar volúmenes simples.</p>
+  <h3>Consejos</h3>
+  <ul class="how"><li>Cambia primero la zona y genera, y <b>después</b> carga los ajustes: valen para esa zona.</li>
+  <li>Los ajustes se guardan en tu navegador. <b>Guardar</b> los descarga para compartirlos; <b>Borrar</b> los elimina.</li>
+  <li>Si el modelo tarda o pesa mucho, apaga detalles, fachadas con relieve o texturas en ⚙.</li>
+  <li>Las capturas de Street View son solo tu referencia personal; no las subas a servicios públicos.</li></ul>
+ </form>
+</dialog>
 
 <dialog id="cfg">
  <form method="dialog" class="cfgbox">

@@ -356,6 +356,7 @@
     $('size').oninput = () => { $('sizeV').textContent = $('size').value + ' m'; if (sel && mode === 'square') { const c = [(sel.s + sel.n) / 2, (sel.w + sel.e) / 2]; setSel(squareAround(c[0], c[1], +$('size').value)); } };
     $('gen').onclick = generate; { const api = { model: () => model, sel: () => genSel, rebuild, glb: exportGLB, osm: () => osmData, fname }; CiudadRefs.init(api); }
     $('tMap').onclick = () => showTab('map'); $('t3d').onclick = () => { if (model) showTab('3d'); };
+    $('bHelp').onclick = () => $('help').showModal();
     $('hour').oninput = () => setSun(+$('hour').value);
     $('vAer').onclick = () => setView('aerea'); $('vCen').onclick = () => setView('cenital'); $('vCal').onclick = () => setView('calle');
     document.querySelectorAll('#dl button').forEach(b => b.onclick = () => dl(b.dataset.k));
