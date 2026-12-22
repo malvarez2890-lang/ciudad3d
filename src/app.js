@@ -121,7 +121,7 @@
       'way["leisure"~"^(park|garden|playground|recreation_ground|common|pitch)$"](' + bb + ');relation["leisure"~"^(park|garden|recreation_ground)$"](' + bb + ');' +
       'way["landuse"~"^(grass|recreation_ground|village_green|forest|meadow|cemetery)$"](' + bb + ');' +
       'way["natural"~"^(water|wood|scrub|grassland|tree_row)$"](' + bb + ');relation["natural"="water"](' + bb + ');' +
-      'way["amenity"="parking"](' + bb + ');way["place"="square"](' + bb + ');' +
+      'way["barrier"~"^(wall|fence|retaining_wall|city_wall|hedge)$"]('+ bb +');way["amenity"="parking"](' + bb + ');way["place"="square"](' + bb + ');' +
       'node["natural"="tree"](' + bb + ');node["highway"~"^(street_lamp|traffic_signals|crossing|bus_stop)$"](' + bb + ');' +
       ');out geom;';
   }
@@ -185,8 +185,8 @@
       let n = 0; for (const a of byMat[k]) n += a.length; const pos = new Float32Array(n); let o = 0; for (const a of byMat[k]) { pos.set(a, o); o += a.length; }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.computeVertexNormals(); if (k.startsWith('copa_')) smoothNormals(geo);
       { const cc = new Float32Array(n); let oc = 0; for (const a of colMat[k]) { cc.set(a, oc); oc += a.length; } geo.setAttribute('color', new THREE.BufferAttribute(cc, 3)); }
-      const [c, op] = model.mats[k]; const glass = k === 'ventana' || k === 'vitrina';
-      const mat = glass ? new THREE.MeshStandardMaterial({ color: c, roughness: .07, metalness: .85, envMapIntensity: 1.3, transparent: op < 1, opacity: Math.max(op, .8), vertexColors: true, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: c, roughness: k === 'agua' ? .08 : .93, metalness: k === 'agua' ? .3 : 0, envMapIntensity: k === 'agua' ? 1.2 : .45, transparent: op < 1, opacity: op, vertexColors: true, side: THREE.DoubleSide });
+      const [c, op] = model.mats[k]; const glass = k === 'ventana' || k === 'vitrina' || k === 'vidrio_auto';
+      const mat = glass ? new THREE.MeshStandardMaterial({ color: c, roughness: .07, metalness: .85, envMapIntensity: 1.3, transparent: op < 1, opacity: Math.max(op, .8), vertexColors: true, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: c, roughness: k === 'agua' ? .04 : .93, metalness: k === 'agua' ? .6 : 0, envMapIntensity: k === 'agua' ? 1.7 : .45, transparent: op < 1, opacity: op, vertexColors: true, side: THREE.DoubleSide });
       if (uvMat[k] && model.tex[k]) { { let nu = 0; for (const a of uvMat[k]) nu += a.length; const uu = new Float32Array(nu); let oo = 0; for (const a of uvMat[k]) { uu.set(a, oo); oo += a.length; } geo.setAttribute('uv', new THREE.BufferAttribute(uu, 2)); } const tx = new THREE.CanvasTexture(model.tex[k].canvas); tx.encoding = THREE.sRGBEncoding; tx.anisotropy = 8; if (model.tex[k].repeat) { tx.wrapS = tx.wrapT = THREE.RepeatWrapping; } mat.map = tx; if (model.tex[k].baked) mat.color.set('#ffffff'); mat.roughness = 1; if (!model.tex[k].baked || ['asfalto', 'vereda', 'cesped', 'suelo', 'estacionamiento'].includes(k)) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -1; } }
       if (['asfalto', 'cesped', 'cebra', 'agua', 'estacionamiento', 'linea_amarilla', 'linea_blanca'].includes(k)) { mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -1; }
       const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = !['suelo', 'asfalto', 'cesped', 'cebra', 'agua', 'estacionamiento', 'satelite', 'linea_amarilla', 'linea_blanca'].includes(k); mesh.receiveShadow = true; zUp.add(mesh);
@@ -194,7 +194,7 @@
     T.mesh = root; T.scene.add(root);
     const half = Math.max(model.stats.ancho, model.stats.alto) / 2;
     T.half = half; const sh = T.sun.shadow.camera; sh.left = -half * 1.2; sh.right = half * 1.2; sh.top = half * 1.2; sh.bottom = -half * 1.2; sh.far = half * 5; sh.updateProjectionMatrix();
-    T.sun.position.set(half * 1.2, half * 2, half * .8); T.sun.target.position.set(0, 0, 0);
+    T.sun.target.position.set(0, 0, 0); setSun(+$('hour').value);
     if (!keepView) setView('aerea');
   }
   function smoothNormals(geo) { // normales promediadas por posicion: copas redondeadas en vez de facetadas
@@ -220,13 +220,21 @@
     const cam = new THREE.PerspectiveCamera(45, 1, 1, 6000);
     const pm = new THREE.PMREMGenerator(r); scene.environment = makeEnv(pm);
     const ctl = new THREE.OrbitControls(cam, r.domElement); ctl.maxPolarAngle = Math.PI * .497; ctl.enableDamping = true;
-    scene.add(new THREE.HemisphereLight('#dcebff', '#8a8573', .3));
+    const hemi = new THREE.HemisphereLight('#dcebff', '#8a8573', .3); scene.add(hemi);
     const sun = new THREE.DirectionalLight('#fff1d8', 1.0); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 2; sun.shadow.bias = -.0006; sun.shadow.normalBias = .4; scene.add(sun, sun.target);
-    state.three = { r, scene, cam, ctl, sun, pm };
+    state.three = { r, scene, cam, ctl, sun, pm, hemi };
     const resize = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
     addEventListener('resize', resize); state.three.resize = resize;
     (function loop() { requestAnimationFrame(loop); if (el.style.display !== 'none') { ctl.update(); r.render(scene, cam); } })();
     return state.three;
+  }
+  function setSun(h) { // hora local aproximada -> posicion, color e intensidad del sol (hemisferio segun la latitud de la zona)
+    const T = state.three; if (!T) return; $('hourV').textContent = String(Math.floor(h)).padStart(2, '0') + ':' + (h % 1 ? '30' : '00');
+    const lat = genSel ? (genSel.s + genSel.n) / 2 : -35, sg = lat < 0 ? -1 : 1, az = (lat < 0 ? 0 : 180) + sg * (h - 12) * 15;
+    const el = Math.max(4, 68 * Math.sin(Math.PI * (h - 6) / 12)) * Math.PI / 180, a = az * Math.PI / 180, D = (T.half || 200) * 2.6, k = Math.sin(el);
+    T.sun.position.set(Math.cos(el) * Math.sin(a) * D, Math.sin(el) * D, -Math.cos(el) * Math.cos(a) * D);
+    T.sun.color.set(new THREE.Color('#ff9a55').lerp(new THREE.Color('#fff1d8'), Math.min(1, k * 2.2)));
+    T.sun.intensity = 0.35 + 0.75 * Math.min(1, k * 1.8); T.hemi.intensity = 0.2 + 0.12 * Math.min(1, k * 2);
   }
   function setView(v) {
     const T = state.three; if (!T) return; const h = T.half || 200;
@@ -342,6 +350,7 @@
     $('size').oninput = () => { $('sizeV').textContent = $('size').value + ' m'; if (sel && mode === 'square') { const c = [(sel.s + sel.n) / 2, (sel.w + sel.e) / 2]; setSel(squareAround(c[0], c[1], +$('size').value)); } };
     $('gen').onclick = generate; { const api = { model: () => model, sel: () => genSel, rebuild, glb: exportGLB, osm: () => osmData, fname }; CiudadRefs.init(api); }
     $('tMap').onclick = () => showTab('map'); $('t3d').onclick = () => { if (model) showTab('3d'); };
+    $('hour').oninput = () => setSun(+$('hour').value);
     $('vAer').onclick = () => setView('aerea'); $('vCen').onclick = () => setView('cenital'); $('vCal').onclick = () => setView('calle');
     document.querySelectorAll('#dl button').forEach(b => b.onclick = () => dl(b.dataset.k));
     $('t3d').disabled = true; $('prog').style.display = 'none';

@@ -77,3 +77,4 @@ dialog#cfg::backdrop{background:#0008}
 @media (max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:auto 1fr}#panel{max-height:48vh;border-right:0;border-bottom:1px solid var(--line)}}
 #polyBar{position:absolute;z-index:1000;top:58px;left:50%;transform:translateX(-50%);gap:6px;background:var(--panel);padding:6px;border-radius:10px;box-shadow:0 2px 10px #0004}
 .seg button{font-size:12.5px}
+.hr{display:inline-flex;align-items:center;gap:6px;background:var(--panel);padding:4px 10px;border-radius:8px;font-size:13px;box-shadow:0 1px 4px #0003;color:var(--ink,inherit)}.hr input{width:110px;margin:0}

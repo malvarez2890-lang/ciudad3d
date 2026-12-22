@@ -13,6 +13,8 @@
     techo: ['#8e8c86', 1], teja: ['#b0573a', 1],
     tronco: ['#6e5842', 1], copa_a: ['#5f8a45', 1], copa_b: ['#4f7a3c', 1], copa_c: ['#76974f', 1], copa_d: ['#3f6a37', 1],
     poste: ['#3c4146', 1], farol: ['#efe6c4', 1], banca: ['#8a6a46', 1], basurero: ['#3f6b4a', 1], grifo: ['#b3342b', 1], poste_madera: ['#6d5a47', 1], bici: ['#55595e', 1], copa_conifero: ['#2f5a3a', 1], tronco_palma: ['#8a7a64', 1], fronda: ['#5f8f3e', 1], puerta: ['#4a3426', 1], baranda: ['#2e3236', 0.55], losa: ['#b9b4a8', 1],
+    tapia: ['#c9c0ae', 1], reja: ['#33373c', 1], seto: ['#4a7437', 1], rueda: ['#222426', 1], vidrio_auto: ['#2d3a45', 0.85],
+    auto_a: ['#d9d9d6', 1], auto_b: ['#2f3338', 1], auto_c: ['#8e949b', 1], auto_d: ['#a33a32', 1], auto_e: ['#2f4f7a', 1], auto_f: ['#c9b78a', 1],
     cornisa: ['#d9d3c5', 1], marco: ['#ece7da', 1], linea_amarilla: ['#d9b83a', 1], linea_blanca: ['#f0f0ea', 1], cartel: ['#2a5db0', 1], refugio: ['#59636b', 1],
   };
   const WALLS = ['#e8dfcb', '#d9cdb4', '#efe9dc', '#cdbba0', '#d8c9c0', '#c9c3b8', '#e2d3b5', '#bfae94', '#d7d0c4', '#c2a994', '#e7c9a9', '#b7a99a'];
@@ -144,7 +146,7 @@
   }
 
   // UV por triangulo (proyeccion de caja): suelos y techos en planta, muros a lo largo del muro. Para texturas procedurales.
-  const PROC = { tronco: ['corteza', 1.2], tronco_palma: ['anillos', 1.4], copa_conifero: ['aguja', 2], fronda: ['aguja', 2], asfalto: ['asfalto', 6], vereda: ['vereda', 4], cesped: ['cesped', 5], suelo: ['suelo', 6], estacionamiento: ['asfalto', 6], techo: ['techo', 4], teja: ['teja', 3] };
+  const PROC = { tronco: ['corteza', 1.2], tronco_palma: ['anillos', 1.4], copa_conifero: ['aguja', 2], fronda: ['aguja', 2], asfalto: ['asfalto', 6], vereda: ['vereda', 4], cesped: ['cesped', 5], suelo: ['suelo', 6], estacionamiento: ['asfalto', 6], techo: ['techo', 4], teja: ['teja', 3], tapia: ['yeso', 3], seto: ['follaje', 1.6] };
   function procOf(k) { if (PROC[k]) return PROC[k]; if (k.startsWith('muro_')) return [k === 'muro_a5573e' ? 'ladrillo' : 'yeso', 3]; if (k.startsWith('techo_')) return ['techo', 4]; if (k.startsWith('copa_')) return ['follaje', 2.4]; return null; }
   function boxUV(mb, sc) {
     const p = mb.p, uv = new Array(p.length / 3 * 2);
@@ -524,7 +526,7 @@
 
     // ---- clasificar
     say('Clasificando datos…', 0.05);
-    const blds = [], parts = [], roads = [], walks = [], busStops = [], greens = [], waters = [], plazas = [], parkings = [], trees = [], lamps = [], signals = [], crossings = [], treeRows = [];
+    const blds = [], parts = [], roads = [], walks = [], busStops = [], greens = [], waters = [], plazas = [], parkings = [], trees = [], lamps = [], signals = [], crossings = [], treeRows = [], barriers = [];
     let uid = 0;
     const addPoly = (list, polys, tags, id) => { for (const p of polys) list.push({ outer: p.outer, holes: p.holes, tags, id }); };
     for (const e of els) {
@@ -549,6 +551,7 @@
           if (ROAD_W[t.highway]) roads.push({ pts, tags: t, id: e.id }); else if (WALK_W[t.highway]) walks.push({ pts, tags: t, id: e.id });
           continue;
         }
+        if (t.barrier && /^(wall|fence|retaining_wall|city_wall|hedge)$/.test(t.barrier) && !isClosed || t.barrier && /^(wall|fence|retaining_wall|city_wall|hedge)$/.test(t.barrier) && pts.length > 3) { barriers.push({ pts, tags: t, id: e.id }); continue; }
         if (t.natural === 'tree_row') { treeRows.push({ pts, id: e.id }); continue; }
         if (!isClosed) continue;
         const o = cleanRing(pts); if (o.length < 3) continue; const poly = [{ outer: ccw(o), holes: [] }];
@@ -619,6 +622,22 @@
     stats.parques = greens.length;
     let waterU = diff(inter(unionAll(waters.map(g => mpOf(g.outer, g.holes))), bboxPoly), roadMP);
     let parkU = diff(inter(unionAll(parkings.map(g => mpOf(g.outer, g.holes))), bboxPoly), roadMP, paveU, bU, greenU);
+
+    // ---- muros, rejas y setos (OSM barrier=*)
+    if (opts.detalles && barriers.length) {
+      const gBa = model.group('Cierres', 'Muros_rejas_setos'); let nbar = 0;
+      for (const kind of ['wall', 'fence', 'hedge']) {
+        const list = barriers.filter(b => (kind === 'wall' ? /^(wall|retaining_wall|city_wall)$/ : new RegExp('^' + kind + '$')).test(b.tags.barrier)); if (!list.length) continue;
+        const mat = kind === 'wall' ? 'tapia' : kind === 'fence' ? 'reja' : 'seto', th = kind === 'wall' ? 0.25 : kind === 'fence' ? 0.05 : 0.7;
+        for (const b of list) {
+          const h = parseM(b.tags.height) || (b.tags.barrier === 'retaining_wall' ? 1.2 : kind === 'wall' ? 2.0 : kind === 'fence' ? 1.6 : 1.3);
+          let U = inter(unionAll(lineBuffer(b.pts, th)), bboxPoly); U = diff(U, roadMP, bU);
+          for (const q of mpPolys(U)) { extrude(model.mb(gBa, mat), model.mb(gBa, mat), q.outer, q.holes, 0, Math.min(h, 6)); }
+          nbar++;
+        }
+      }
+      stats.cierres = nbar;
+    }
 
     const gRoad = model.group('Calles_y_veredas', 'Calzadas');
     for (const p of mpPolys(roadMP)) flatTop(model.mb(gRoad, 'asfalto'), p.outer, p.holes, 0.04);
@@ -812,6 +831,38 @@
         }
         stats.paradas = nb;
       }
+    }
+    // ---- autos en estacionamientos (ilustrativos: se ubican dentro de los lotes de OSM)
+    if (opts.mobiliario && mpPolys(parkU).length) {
+      const gA = model.group('Mobiliario_urbano', 'Autos_estacionados'); let nc = 0;
+      const cbox = (mb, x, y, z, sx, sy, sz, ang) => { const ca = Math.cos(ang), sa = Math.sin(ang), v = (i, j, k) => { const lx = (i ? 1 : -1) * sx / 2, ly = (j ? 1 : -1) * sy / 2; return [x + lx * ca - ly * sa, y + lx * sa + ly * ca, z + (k ? sz : 0)]; };
+        mb.quad(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1)); mb.quad(v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1)); mb.quad(v(1, 1, 0), v(0, 1, 0), v(0, 1, 1), v(1, 1, 1)); mb.quad(v(0, 1, 0), v(0, 0, 0), v(0, 0, 1), v(0, 1, 1)); mb.quad(v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)); };
+      const inP = (x, y, q) => pip(x, y, q.outer) && !q.holes.some(h => pip(x, y, h));
+      for (const q of mpPolys(parkU)) {
+        if (nc > 600 || Math.abs(signedArea(q.outer)) < 60) continue;
+        let bi = 0, bl2 = 0; for (let i = 0; i < q.outer.length; i++) { const a = q.outer[i], b = q.outer[(i + 1) % q.outer.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > bl2) { bl2 = l; bi = i; } }
+        const A0 = q.outer[bi], B0 = q.outer[(bi + 1) % q.outer.length], ang = Math.atan2(B0[1] - A0[1], B0[0] - A0[0]), ca = Math.cos(ang), sa = Math.sin(ang);
+        let umin = 1e9, umax = -1e9, vmin = 1e9, vmax = -1e9; for (const p of q.outer) { const u = p[0] * ca + p[1] * sa, v = -p[0] * sa + p[1] * ca; umin = Math.min(umin, u); umax = Math.max(umax, u); vmin = Math.min(vmin, v); vmax = Math.max(vmax, v); }
+        const seed = Math.round(A0[0] * 10 + A0[1] * 7);
+        // filas de autos con el largo del auto perpendicular a la fila; pasillo cada dos filas
+        for (let k = 0, v0 = vmin + 0.6; v0 < vmax; k++, v0 += 15.5) for (let r = 0; r < 2; r++) {
+          const v = v0 + 2.5 + r * 5.0;
+          for (let u = umin + 1.4; u < umax; u += 2.6) {
+            const x = u * ca - v * sa, y = u * sa + v * ca, h = hash(seed + k * 131 + r * 17 + Math.round(u * 3));
+            if (h < 0.25 || !inBox(x, y)) continue;
+            const hd = ang + Math.PI / 2, cs = Math.cos(hd), sn = Math.sin(hd);
+            if (![[2.2, 0.95], [2.2, -0.95], [-2.2, 0.95], [-2.2, -0.95]].every(([lx, ly]) => inP(x + lx * cs - ly * sn, y + lx * sn + ly * cs, q))) continue;
+            const col = 'auto_' + 'abcdef'[Math.floor(hash(seed + Math.round(u * 5) + k * 7 + r) * 6) % 6];
+            const body = model.mb(gA, col), gl = model.mb(gA, 'vidrio_auto'), wh = model.mb(gA, 'rueda');
+            const sh = (d) => [x + cs * d, y + sn * d];
+            cbox(body, x, y, 0.3, 4.3, 1.8, 0.72, hd);
+            { const [cx, cy] = sh(-0.25); cbox(gl, cx, cy, 1.02, 2.3, 1.64, 0.5, hd); cbox(body, cx, cy, 1.52, 2.1, 1.6, 0.06, hd); }
+            for (const d of [1.35, -1.35]) for (const side of [0.9, -0.9]) { const [wx, wy] = sh(d); cbox(wh, wx - sn * side, wy + cs * side, 0.0, 0.7, 0.25, 0.62, hd); }
+            nc++;
+          }
+        }
+      }
+      stats.autos = nc;
     }
     const dims0 = [P.xmin, P.ymin, P.xmax, P.ymax];
     if (opts.terreno && opts.terreno.h) { say('Aplicando relieve…', 0.97); const zr = terrainify(model, opts.terreno, opts.relieve || 1, dims0); stats.relieve = +(zr.zmax - zr.zmin).toFixed(1); model.zrange = [zr.zmin, zr.zmax]; }
