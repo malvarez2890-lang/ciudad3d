@@ -113,33 +113,39 @@
   }
 
   // ------------------------------------------------------------------ descarga OSM
-  function query(b) {
-    const m = 0.0004, bb = (b.s - m) + ',' + (b.w - m) + ',' + (b.n + m) + ',' + (b.e + m);
-    return '[out:json][timeout:90];(' +
-      'way["building"](' + bb + ');relation["building"]["type"="multipolygon"](' + bb + ');' +
-      'way["highway"](' + bb + ');way["building:part"](' + bb + ');relation["building:part"]["type"="multipolygon"](' + bb + ');' +
-      'way["leisure"~"^(park|garden|playground|recreation_ground|common|pitch)$"](' + bb + ');relation["leisure"~"^(park|garden|recreation_ground)$"](' + bb + ');' +
-      'way["landuse"~"^(grass|recreation_ground|village_green|forest|meadow|cemetery)$"](' + bb + ');' +
-      'way["natural"~"^(water|wood|scrub|grassland|tree_row)$"](' + bb + ');relation["natural"="water"](' + bb + ');' +
-      'way["barrier"~"^(wall|fence|retaining_wall|city_wall|hedge)$"]('+ bb +');way["amenity"="parking"](' + bb + ');way["place"="square"](' + bb + ');' +
-      'node["natural"="tree"](' + bb + ');node["highway"~"^(street_lamp|traffic_signals|crossing|bus_stop)$"](' + bb + ');' +
-      ');out geom;';
+  function query(b, light) {
+    const m = 0.0004, bb = (b.s - m) + ',' + (b.w - m) + ',' + (b.n + m) + ',' + (b.e + m), A = '(' + bb + ');';
+    const core = 'way["building"]' + A + 'relation["building"]["type"="multipolygon"]' + A + 'way["highway"]' + A;
+    const lite = 'way["leisure"~"^(park|garden)$"]' + A + 'way["natural"="water"]' + A;
+    const full = 'way["building:part"]' + A + 'relation["building:part"]["type"="multipolygon"]' + A +
+      'way["leisure"~"^(park|garden|playground|recreation_ground|common|pitch)$"]' + A + 'relation["leisure"~"^(park|garden|recreation_ground)$"]' + A +
+      'way["landuse"~"^(grass|recreation_ground|village_green|forest|meadow|cemetery)$"]' + A +
+      'way["natural"~"^(water|wood|scrub|grassland|tree_row)$"]' + A + 'relation["natural"="water"]' + A +
+      'way["barrier"~"^(wall|fence|retaining_wall|city_wall|hedge)$"]' + A + 'way["amenity"="parking"]' + A + 'way["place"="square"]' + A +
+      'node["natural"="tree"]' + A + 'node["highway"~"^(street_lamp|traffic_signals|crossing|bus_stop)$"]' + A;
+    return '[out:json][timeout:90];(' + core + (light ? lite : full) + ');out geom;';
   }
   let abortCtl = null;
   async function download(b) {
-    const q = query(b), errs = [];
+    // los servidores publicos de Overpass se saturan: se consultan en paralelo (escalonados) y gana el primero que responde
+    let q = query(b).replace('[timeout:90]', '[timeout:40]'); const errs = [];
     for (let round = 0; round < 2; round++) {
-      for (const url of OVERPASS) {
-        const host = new URL(url).host; abortCtl = new AbortController(); const timer = setTimeout(() => abortCtl.abort(), 70000);
+      if (round) q = query(b, true).replace('[timeout:90]', '[timeout:40]'); // reintento con consulta liviana: edificios, calles, parques y agua
+      const ctl = new AbortController(); abortCtl = ctl; const timer = setTimeout(() => ctl.abort(), 45000);
+      status('Descargando datos de OpenStreetMap…' + (round ? ' (reintento)' : '') + (round ? ' con consulta simplificada' : '') + '\nconsultando ' + OVERPASS.length + ' servidores a la vez', 0.1);
+      const one = (url, i) => new Promise(r => setTimeout(r, i * 2500)).then(async () => {
+        if (ctl.signal.aborted) throw new Error('cancelado');
+        const host = new URL(url).host;
         try {
-          status('Descargando datos de OpenStreetMap…\n' + host + (round ? ' (reintento)' : ''), 0.1);
-          const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: abortCtl.signal });
-          if (!r.ok) { errs.push(host + ': HTTP ' + r.status); continue; }
-          const j = await r.json(); clearTimeout(timer); if (j.remark && !(j.elements || []).length) { errs.push(host + ': ' + j.remark.slice(0, 60)); continue; } return j;
-        } catch (e) { errs.push(host + ': ' + (e.name === 'AbortError' ? 'tiempo agotado' : 'sin respuesta (servidor saturado o bloqueado)')); }
-        clearTimeout(timer);
-      }
-      if (round === 0) { status('Los servidores de OpenStreetMap están ocupados. Reintentando en 6 s…', 0.1); await new Promise(r => setTimeout(r, 6000)); }
+          const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const j = await r.json(); if (j.remark && !(j.elements || []).length) throw new Error(j.remark.slice(0, 60));
+          return { j, host };
+        } catch (e) { errs.push(host + ': ' + (e.name === 'AbortError' ? 'tiempo agotado' : (e.message || 'sin respuesta'))); throw e; }
+      });
+      try { const w = await Promise.any(OVERPASS.map(one)); clearTimeout(timer); ctl.abort(); return w.j; }
+      catch (e) { clearTimeout(timer); ctl.abort(); }
+      if (round === 0) { status('Los servidores de OpenStreetMap están ocupados. Reintentando en 5 s…', 0.1); await new Promise(r => setTimeout(r, 5000)); }
     }
     throw new Error('No se pudo descargar OpenStreetMap. Los servidores públicos (Overpass) suelen saturarse; prueba en uno o dos minutos o con una zona más pequeña.\nDetalle: ' + [...new Set(errs)].slice(-5).join(' · '));
   }
