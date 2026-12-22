@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ciudad 3D – modelo urbano desde OpenStreetMap</title>
+<style>/*LEAFLET_CSS*/</style>
+<style>/*APP_CSS*/</style></head>
+<body>
+<div id="app">
+ <aside id="panel">
+  <header id="top">
+   <div><h1>Ciudad 3D</h1><p class="sub">Elige una porción de ciudad y genera su modelo 3D con datos de OpenStreetMap.</p></div>
+   <div class="tools"><button id="bTheme" class="ico" title="Cambiar tema claro/oscuro" aria-label="Tema">◐</button><button id="bCfg" class="ico" title="Configuración" aria-label="Configuración">⚙</button></div>
+  </header>
+
+  <section class="card" id="s1">
+   <h2><span class="n">1</span> Lugar y zona</h2>
+   <div class="row"><input type="text" id="q" placeholder="Buscar ciudad o lugar…"><button id="go">Buscar</button></div>
+   <div class="chips" id="chips"></div>
+   <div class="seg" style="margin-top:12px"><button id="mSquare" class="on">Cuadrado</button><button id="mFree">Rectángulo</button><button id="mPoly">Polígono</button><button id="mView">Vista actual</button></div>
+   <div id="sizeRow">Lado del cuadrado: <b id="sizeV">400 m</b><input type="range" id="size" min="100" max="800" step="50" value="400"><div class="mini">Haz clic en el mapa para colocar el centro.</div></div>
+   <div id="info"></div>
+  </section>
+
+  <section class="card" id="s2">
+   <h2><span class="n">2</span> Generar</h2>
+   <button class="primary" id="gen">Generar modelo 3D</button>
+   <progress id="prog" max="1" value="0"></progress>
+   <div id="status"></div>
+   <div class="mini">Opciones del modelo (ventanas, árboles, mobiliario) en ⚙ Configuración.</div>
+  </section>
+
+  <div id="results" hidden>
+   <section class="card" id="s3">
+    <h2><span class="n">3</span> Modelo listo</h2>
+    <div id="stats"></div>
+    <div id="dl">
+     <button data-k="zip" class="wide primary" style="margin:0">Descargar todo (.zip)</button>
+     <button data-k="dae">SketchUp (.dae)</button><button data-k="glb">Web / Blender (.glb)</button>
+     <button data-k="obj">Wavefront (.obj)</button><button data-k="osm">Datos OSM (.json)</button>
+    </div>
+   </section>
+
+   <section class="card" id="mly">
+    <h2><span class="n">4</span> Afinar con fotos <i class="exp">opcional</i></h2>
+    <div class="mini">El modelo automático usa solo OpenStreetMap. Para parecerse a la realidad: reúne fotos, descarga el paquete, dáselo a la IA que prefieras junto con el prompt, y carga aquí el <code>ajustes.json</code> que te devuelva.</div>
+    <details open><summary>A · Fotos de calle (Mapillary)</summary>
+     <button id="mlyGo" style="width:100%">Buscar fotos en Mapillary</button>
+     <div class="mini">Requiere el token gratuito de Mapillary (⚙ Configuración).</div>
+    </details>
+    <details open><summary>B · Mis capturas y fotos</summary>
+     <div id="capDrop" class="drop">Arrastra aquí capturas (Street View u otras), pega con Ctrl+V o <label class="btn">elige archivos<input type="file" id="capIn" accept="image/*" multiple hidden></label> <span id="capN" class="mini"></span></div>
+     <div class="mini">Escribe en cada una qué es y dónde (calle, número, hacia dónde mira). Son solo referencia personal y no se suben a ningún servidor.</div>
+     <div id="capList"></div>
+    </details>
+    <details open><summary>C · Paquete para tu IA</summary>
+     <div class="row"><button class="primary" id="pkgGo" style="margin-top:6px">Descargar paquete (.zip)</button><button id="pmCopy" style="margin-top:6px" title="Copia el prompt para pegarlo en tu IA">Copiar prompt</button></div>
+     <progress id="prog2" max="1" value="0" style="display:none"></progress>
+     <div id="mlyStat"></div>
+     <div class="mini">El prompt sirve para cualquier IA con visión (Claude, ChatGPT, Gemini…). Adjunta el .zip si tu IA acepta archivos; si no, sube las fotos y mapas de la carpeta.</div>
+    </details>
+    <details open><summary>D · Cargar ajustes de la IA</summary>
+     <div class="row"><button id="ajLoad">Cargar ajustes.json</button><button id="ajSave">Guardar</button><button id="ajClear">Borrar</button><input type="file" id="ajLoadF" accept=".json,application/json" hidden></div>
+    </details>
+   </section>
+  </div>
+  <p class="note">Datos © colaboradores de OpenStreetMap (ODbL). Alturas, colores y ventanas son estimados cuando el mapa no los tiene; el terreno se modela plano. Los archivos usan Z arriba y metros, con el origen en el centro de la zona.</p>
+ </aside>
+ <main id="stage">
+  <div id="tabs"><button id="tMap" class="on">Mapa</button><button id="t3d">Modelo 3D</button></div>
+  <div id="map"></div>
+  <div id="view3d"></div>
+  <div id="views" style="display:none"><button id="vAer">Aérea</button><button id="vCen">Planta</button><button id="vCal">Nivel calle</button></div>
+  <div id="polyBar" style="display:none"><button id="pClose" class="primary" style="width:auto;margin:0;padding:8px 14px;font-size:13.5px">Cerrar polígono</button><button id="pUndo">Deshacer punto</button><button id="pClear">Borrar todo</button></div>
+  <div id="hint"></div>
+ </main>
+</div>
+
+<dialog id="cfg">
+ <form method="dialog" class="cfgbox">
+  <div class="cfgh"><h2>Configuración</h2><button class="ico" value="x" aria-label="Cerrar">✕</button></div>
+  <h3>Apariencia</h3>
+  <div class="seg"><button type="button" data-th="auto">Automático</button><button type="button" data-th="light">Claro</button><button type="button" data-th="dark">Oscuro</button></div>
+  <h3>Mapa</h3>
+  <select id="cBase"><option value="calles">Calles</option><option value="sat">Satélite</option></select>
+  <h3>Modelo 3D</h3>
+  <label class="chk"><input type="checkbox" id="oDet" checked> Detalles: techos, cornisas, marcos, marcas viales, paradas</label>
+  <label class="chk"><input type="checkbox" id="oFac" checked> Fachadas con relieve: ventanas hundidas, puertas, balcones, letreros (más pesado)</label>
+  <label class="chk"><input type="checkbox" id="oTex" checked> Texturas realistas (yeso, ladrillo, asfalto, baldosas, pasto, tejas)</label>
+  <label class="chk"><input type="checkbox" id="oTer" checked> Relieve del terreno (datos abiertos)</label>
+  <div class="row" style="margin:-2px 0 4px 26px;align-items:center"><span class="mini" style="margin:0;white-space:nowrap">Exagerar relieve</span><select id="cRel" style="width:auto"><option value="1">×1 (real)</option><option value="2">×2</option><option value="3">×3</option></select></div>
+  <label class="chk"><input type="checkbox" id="oSat"> Imagen aérea en suelo y cubiertas</label>
+  <div class="mini" style="margin:-2px 0 6px 26px">Usa imágenes de Esri World Imagery. Revisa sus condiciones de uso antes de compartir o publicar archivos que las incluyan; por eso viene desactivado. Se aplica al generar.</div>
+  <label class="chk"><input type="checkbox" id="oWin" checked> Ventanas y zócalos en fachadas</label>
+  <label class="chk"><input type="checkbox" id="oTree" checked> Árboles</label>
+  <label class="chk"><input type="checkbox" id="oFurn" checked> Luminarias, semáforos y pasos de cebra</label>
+  <label class="chk"><input type="checkbox" id="oMobi" checked> Colocar farolas, semáforos, bancos, basureros y grifos reales (Mapillary)</label>
+  <h3>Mapillary</h3>
+  <div class="mini">Token gratuito: <a href="https://www.mapillary.com/dashboard/developers" target="_blank" rel="noopener">mapillary.com/dashboard/developers</a> → Register application → «Client Token» (MLY|…). Se guarda solo en este navegador.</div>
+  <input type="password" id="tok" placeholder="Token de Mapillary (MLY|…)" autocomplete="off" spellcheck="false">
+  <h3>Datos guardados</h3>
+  <div class="row"><button type="button" id="cClear">Borrar ajustes y token guardados</button></div>
+  <div class="mini" id="cMsg"></div>
+ </form>
+</dialog>
+<script>/*THREE*/</script>
+<script>/*ORBIT*/</script>
+<script>/*GLTF*/</script>
+<script>/*LEAFLET*/</script>
+<script>/*PCLIP*/</script>
+<script>/*GEN*/</script>
+<script>/*MLY*/</script>
+<script>/*GEO*/</script>
+<script>/*TEX*/</script>
+<script>/*REFS*/</script>
+<script>/*EXPORT*/</script>
+<script>/*APP*/</script>
+</body></html>
