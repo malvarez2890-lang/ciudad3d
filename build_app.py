@@ -9,4 +9,5 @@ for k,f in [('/*LEAFLET_CSS*/','vendor/leaflet.css'),('/*APP_CSS*/','src/app.css
     s=rd(f).replace('</script>','<\\/script>')
     h=h.replace(k,s)
 (A/'ciudad3d.html').write_text(h,encoding='utf-8')
+(A/'index.html').write_text(h,encoding='utf-8')  # copia para GitHub Pages
 print('ciudad3d.html',round(len(h)/1e6,2),'MB')
